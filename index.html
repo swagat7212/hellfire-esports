@@ -19,6 +19,111 @@ button,.btn{border:1px solid #ff3547;border-radius:9px;padding:12px 17px;backgro
 .danger{background:#7f1d1d!important;border:1px solid #ef4444!important;color:#fff!important}
 
 .payment-card{text-align:center}.payment-qr{display:block;width:min(100%,340px);height:auto;margin:12px auto 16px;border:3px solid #08a8ef;border-radius:14px;background:#fff;object-fit:contain}
+
+/* HELLFIRE visual refresh — restrained, editorial esports identity */
+:root{
+  --bg:#0b0d10;--panel:#12161b;--panel2:#181e25;
+  --red:#d52b3b;--red2:#a91f2d;--orange:#e6a04a;--gold:#e6b86b;
+  --muted:#9ba4ae;--line:#29313a;--green:#43bd86;
+}
+html{scroll-behavior:smooth}
+body{
+  background:#0b0d10;color:#edf0f3;
+  font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
+  letter-spacing:.05px;
+}
+header{background:rgba(11,13,16,.96);border-bottom:1px solid #252c34;backdrop-filter:blur(10px)}
+.nav{max-width:1180px;padding:13px 24px}
+.brand{font-size:20px;letter-spacing:1.5px;font-weight:850}
+.brand:before{content:"";display:inline-block;width:9px;height:22px;background:var(--red);margin-right:11px;vertical-align:-4px;transform:skew(-14deg)}
+.brand span{color:#aeb6bf;font-size:10px;letter-spacing:4px;margin-left:29px;font-weight:700}
+.navlinks{gap:4px}
+.navlinks button{
+  border-radius:6px;padding:10px 13px;color:#aeb6bf;
+  font-size:11px;font-weight:750;letter-spacing:.35px;box-shadow:none;
+}
+.navlinks button.active,.navlinks button:hover{
+  background:#20262e;color:#fff;border-color:#39434e;box-shadow:none;
+}
+main{max-width:1180px;padding:28px 24px 58px}
+.hero{
+  min-height:310px;padding:54px 48px;border:1px solid #303943;border-radius:10px;
+  background:linear-gradient(105deg,#151b22 0%,#11161c 62%,#24171b 100%);
+  box-shadow:none;
+}
+.hero:before{content:"";right:0;top:0;width:34%;height:100%;font-size:0;background:linear-gradient(135deg,transparent 0 48%,#d52b3b12 48% 49%,transparent 49%);border-left:1px solid #ffffff08}
+.hero:after{right:9%;top:50%;transform:translateY(-50%);width:170px;height:170px;border:1px solid #d52b3b35;border-radius:50%;box-shadow:0 0 0 22px #d52b3b08,0 0 0 44px #d52b3b05,inset 0 0 0 24px #d52b3b08}
+.eyebrow{color:#e16a73;font-size:10px;letter-spacing:2px;font-weight:800}
+.hero h1{font-size:clamp(40px,6vw,66px);line-height:.98;letter-spacing:-1.5px;font-style:normal;font-weight:900;margin:20px 0 14px}
+.hero h1 span{color:#e04a58;text-shadow:none}
+.hero p{color:#b3bdc7;max-width:560px;line-height:1.7;font-size:14px}
+.heroActions{margin-top:26px}
+button,.btn{
+  border:1px solid var(--red);border-radius:6px;padding:11px 16px;
+  background:var(--red);color:white;font-size:12px;font-weight:800;
+  letter-spacing:.25px;box-shadow:none;transition:background .16s,border-color .16s;
+}
+button:hover,.btn:hover{filter:none;transform:none;background:#b92332;border-color:#b92332}
+.btn.secondary,button.secondary{background:#1b222a;color:#dce2e8;border:1px solid #3b4652;box-shadow:none}
+.btn.gold,button.gold{background:#b77a32;color:#111;border-color:#b77a32}
+.stats{gap:12px}
+.stat,.card{
+  background:#12171d;border:1px solid #2b343e;border-radius:9px;
+  padding:20px;box-shadow:none;
+}
+.stat{border-top:2px solid #b52a38}
+.stat small{color:#929da8;letter-spacing:.8px}
+.stat b{font-size:24px}
+.stat b.hot{color:#e16a73}
+.section{margin-top:30px}
+.sectionHead{margin-bottom:15px}
+.sectionHead h2,.card h2{font-size:19px;letter-spacing:-.25px;font-weight:800}
+.muted{color:#9ba5af}
+.layout{gap:15px}
+label{color:#cbd2d9;font-size:10px;letter-spacing:.8px;font-weight:800}
+input,select{
+  background:#0d1116;border:1px solid #35404b;border-radius:6px;
+  color:#edf0f3;padding:12px;font-size:13px;
+}
+input:focus,select:focus,textarea:focus{border-color:#c94a56;box-shadow:0 0 0 2px #c94a561c}
+.note{color:#9ba5af;line-height:1.65}
+.slots{gap:7px}
+.slot{border:1px solid #35404b;border-radius:6px;background:#1b222a;color:#d2d9df}
+.slot.locked{background:#11161b;color:#5f6974;border-color:#252d35}
+.slot.taken{background:#143326;color:#75d6a6;border-color:#286a4c}
+.slot.pending{background:#352919;color:#e7bd79;border-color:#71542d}
+.mode-picker button{background:#171e25;border:1px solid #35404b;color:#cbd2d9;box-shadow:none}
+.mode-picker button.active{background:#342027;border-color:#bd3a48;color:#fff;box-shadow:none}
+.mode-panel{border:1px solid #35404b;border-radius:8px;background:#0f1419}
+.tab{background:#202832;color:#cbd2d9;box-shadow:none}
+.tab.active{background:#a92332}
+.tag{background:#2b1b20;color:#e58b93;border:1px solid #63313a;border-radius:4px;letter-spacing:.6px}
+.msg{background:#14271f;border:1px solid #2d674c;color:#8fe0b5;border-radius:7px}
+.warning{background:#2a2419;border:1px solid #66502b;color:#e9cc91;border-radius:7px}
+.adminrow{border:1px solid #303a44;border-radius:8px;background:#10161c;padding:15px}
+table{font-size:12px}
+th,td{border-bottom:1px solid #29323b}
+th{color:#9ba5af}
+td:first-child{color:#e2b66d}
+#statusMsg .room-card{border:1px solid #8f303b;border-radius:8px;background:#17191e;box-shadow:none}
+#statusMsg .room-value{background:#0c1116;border:1px solid #66313a;border-radius:6px}
+.social-card{background:#12171d;border:1px solid #2b343e;border-radius:9px;box-shadow:none}
+.social-icon{border-radius:8px}
+.community-card,.instagram-card{border-color:#303a44}
+.payment-qr{border:2px solid #d5dbe1;border-radius:8px}
+.footer{color:#707b86;border-top:1px solid #252d35;margin-top:35px}
+.danger{background:#7f2630!important;border:1px solid #a83a45!important}
+@media(max-width:760px){
+  .nav{padding:12px 14px}
+  .navlinks button{padding:9px 10px}
+  main{padding:16px 13px 40px}
+  .hero{padding:32px 22px;min-height:250px}
+  .hero:after{right:-65px;opacity:.45}
+  .hero:before{width:45%}
+  .section{margin-top:24px}
+  .card,.stat{padding:16px}
+}
+
 </style>
 </head>
 <body>
@@ -240,4 +345,42 @@ function renderScoreEditor(){$('scoreEditor').innerHTML=scores.map((x,i)=>`<div 
 function addScoreTeam(){scores.push({team:'NEW TEAM',wwcd:0,place:0,finish:0});renderScoreEditor()}
 async function saveScores(){document.querySelectorAll('#scoreEditor input').forEach(el=>{scores[+el.dataset.i][el.dataset.k]=el.dataset.k==='team'?el.value:Math.max(0,+el.value||0)});try{await saveSharedSettings({scores});renderScores();alert('Leaderboard saved and synced for all players.')}catch(e){alert(e.message||'Could not save leaderboard. Check Firestore Rules.')}}
 renderSlots();renderScores();renderHomeUpdates();renderTournamentCards();updateTeamLabel();setInterval(()=>{updateCountdown();renderRegistrationSchedule()},1000);
-</script></body></html>
+</script>
+<script>
+/* HELLFIRE compact section navigation */
+document.addEventListener('DOMContentLoaded',()=>{
+ const home=document.getElementById('homeView');
+ if(!home)return;
+ const hero=home.querySelector('.hero');
+ const sections=[...home.querySelectorAll('.section, .layout.section, .social-section')];
+ const nav=document.createElement('div'); nav.className='compactTabs';
+ nav.innerHTML='<button class="compactTab active" data-panel="overview">Overview</button><button class="compactTab" data-panel="slots">Slots</button><button class="compactTab" data-panel="info">Match Info</button><button class="compactTab" data-panel="community">Community</button>';
+ home.insertBefore(nav,hero?.nextSibling);
+ const panels={overview:[],slots:[],info:[],community:[]};
+ sections.forEach(el=>{
+   const text=(el.innerText||'').toLowerCase();
+   if(el.classList.contains('social-section')) panels.community.push(el);
+   else if(text.includes('slot availability')) panels.slots.push(el);
+   else if(text.includes('announcement')||text.includes('countdown')||text.includes('how to join')) panels.info.push(el);
+   else panels.overview.push(el);
+ });
+ const wrap=document.createElement('div'); wrap.className='compactPanelWrap'; home.insertBefore(wrap,nav.nextSibling);
+ Object.entries(panels).forEach(([key,els])=>{
+   const panel=document.createElement('div');panel.dataset.compactPanel=key;
+   els.forEach(el=>panel.appendChild(el));wrap.appendChild(panel);
+ });
+ nav.querySelectorAll('button').forEach(btn=>btn.addEventListener('click',()=>{
+   nav.querySelectorAll('button').forEach(b=>b.classList.toggle('active',b===btn));
+   wrap.querySelectorAll('[data-compact-panel]').forEach(p=>p.hidden=p.dataset.compactPanel!==btn.dataset.panel);
+ }));
+ wrap.querySelectorAll('[data-compact-panel]').forEach(p=>p.hidden=p.dataset.compactPanel!=='overview');
+});
+</script>
+<style>
+.compactTabs{display:flex;gap:8px;overflow-x:auto;padding:12px 0;margin:8px 0 16px;position:sticky;top:65px;z-index:5;background:var(--bg,#10151d)}
+.compactTab{white-space:nowrap;padding:10px 14px;border:1px solid #394554;border-radius:9px;background:#1b2430;color:#dce5ef;font-weight:700}
+.compactTab.active{background:#9b2632;border-color:#9b2632;color:white}
+.compactPanelWrap>[data-compact-panel][hidden]{display:none!important}
+@media(max-width:600px){.compactTabs{top:55px}.compactTab{flex:1;padding:10px 7px;font-size:12px}}
+</style>
+</body></html>
