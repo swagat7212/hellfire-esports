@@ -156,7 +156,7 @@ td:first-child{color:#e2b66d}
 #statusCard button{min-height:43px}
 #adminTabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 #adminTabs .tab{width:100%;min-height:44px;margin:0;text-align:left;padding:11px 13px}
-#adminLogout{float:right;margin:0 0 12px}
+#adminLogout{display:block;margin:18px 0 0 auto}
 #adminContent:after{content:"";display:block;clear:both}
 #requests .adminrow{display:grid;gap:8px}
 #requests .adminrow h3{line-height:1.5}
@@ -169,7 +169,7 @@ td:first-child{color:#e2b66d}
   .registerQuickNav a{padding:9px 12px;font-size:11px}
   #adminTabs{grid-template-columns:1fr 1fr}
   #adminTabs .tab{font-size:11px;padding:10px 8px}
-  #adminLogout{float:none;width:100%;margin:0 0 12px}
+  #adminLogout{width:100%;margin:18px 0 0}
 }
 @media(max-width:420px){
   .navlinks button{font-size:10px;padding:9px 11px}
@@ -219,7 +219,7 @@ td:first-child{color:#e2b66d}
 <section id="adminView" class="hidden">
 <div class="sectionHead"><div><div class="eyebrow">CONTROL ROOM</div><h2>Admin panel</h2><div class="muted">Manage registrations, slots, match access and leaderboard</div></div><span class="tag">FIREBASE SECURE ADMIN</span></div>
 <div class="card" id="adminGate"><label>ADMIN EMAIL</label><input id="adminEmail" type="email" autocomplete="username" placeholder="Enter your Firebase admin email"><label>ADMIN PASSWORD</label><input id="adminPassword" type="password" autocomplete="current-password" placeholder="Enter your Firebase admin password"><button id="adminLogin" onclick="login()">LOGIN TO ADMIN PANEL</button><p class="note" id="adminMsg">Secure Firebase admin login. Only the authorized admin account can access registrations.</p></div>
-<div id="adminContent" class="hidden"><button id="adminLogout" class="secondary" onclick="logout()">LOG OUT</button>
+<div id="adminContent" class="hidden">
 <div class="card section"><div class="eyebrow">ADMIN MENU</div><h2>Control Center</h2><p class="note">Choose one section. Only that section will open, so you don't need to scroll through everything.</p><div class="tabs" id="adminTabs"><button class="tab active" onclick="showAdminTab('tournament',this)">🏆 Tournament & Slots</button><button class="tab" onclick="showAdminTab('match',this)">🎮 Match & Room</button><button class="tab" onclick="showAdminTab('registrations',this)">🧾 Registrations</button><button class="tab" onclick="showAdminTab('leaderboard',this)">📊 Leaderboard</button></div></div>
 <div id="adminTab-tournament">
 <div class="card section"><div class="sectionHead"><div><div class="eyebrow">OWNER CONTROLS</div><h2>Tournament & Prize Settings</h2><p class="note">Change these values here anytime. Updates are shared with all players.</p></div><span class="tag">EDITABLE</span></div><div id="tournamentSettingsEditor"></div><button class="gold" onclick="saveTournamentSettings()">SAVE TOURNAMENT SETTINGS</button><div id="tournamentSettingsMsg"></div></div>
@@ -239,6 +239,7 @@ td:first-child{color:#e2b66d}
 </div>
 <div id="adminTab-registrations" class="hidden"><div class="card section"><h2>Registration requests</h2><div id="requests"></div></div></div>
 <div id="adminTab-leaderboard" class="hidden"><div class="card section"><h2>Edit leaderboard</h2><div id="scoreEditor"></div><button onclick="addScoreTeam()" class="secondary">ADD TEAM ROW</button><button onclick="saveScores()">SAVE STANDINGS</button></div></div>
+<button id="adminLogout" class="secondary" onclick="logout()">LOG OUT</button>
 </div></section>
 <div class="footer">HELLFIRE eSPORTS • ONLINE REGISTRATION</div>
 </main>
