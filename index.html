@@ -321,6 +321,9 @@ function slotConfig(mode){let m=getConfig()[mode];return {total:m.total,first:m.
 function renderSlots(){let mode=$('slotMode')?.value||'',grid=$('slotGrid'),tag=$('slotRangeTag');if(!mode){grid.innerHTML='';grid.style.display='none';tag.style.display='none';$('slotHelp').textContent='Select SOLO, DUO or SQUAD to view that mode’s slot availability.';return}let rows=load(),mr=rows.filter(x=>modeOf(x)===mode),cfg=slotConfig(mode),taken=adminRowsLoaded?mr.filter(x=>x.status==='APPROVED').map(x=>Number(x.slot)):publicTaken[mode];grid.style.display='grid';tag.style.display='inline-flex';tag.textContent=`${mode} • ${cfg.total} SLOTS • ${String(cfg.first).padStart(2,'0')}–${String(cfg.last).padStart(2,'0')} OPEN`;$('slotHelp').textContent=`${mode}: slots ${cfg.first}–${cfg.last} are ON. Other slots are OFF. Green = allotted, amber = pending verification, dark = OFF.`;grid.innerHTML=Array.from({length:cfg.total},(_,i)=>{let n=i+1,a=taken.includes(n),p=adminRowsLoaded&&mr.some(x=>Number(x.requestedSlot)===n&&x.status==='PENDING'),off=n<cfg.first||n>cfg.last;let cls=off?'locked':a?'taken':p?'pending':'';return `<div class="slot ${cls}"><b>#${String(n).padStart(2,'0')}</b><small>${off?'OFF':a?'ALLOTTED':p?'PENDING':'OPEN'}</small></div>`}).join('')}
 const MODES=['SOLO','DUO','SQUAD'];
 const fmtDate=v=>v?new Date(v).toLocaleString([], {dateStyle:'medium',timeStyle:'short'}):'Not set';
+function localDateStamp(d=new Date()){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function localDateTimeDefault(time){return localDateStamp()+'T'+time}
+function keepDateCurrent(value,fallbackTime){const today=localDateStamp();if(!value)return today+'T'+fallbackTime;const parts=String(value).split('T');if(!parts[1])return today+'T'+fallbackTime;return (parts[0]<today?today:parts[0])+'T'+parts[1].slice(0,5)}
 function scheduleState(mode){let m=getSchedules()[mode]||{};let now=Date.now(),open=m.openAt?new Date(m.openAt).getTime():null,close=m.closeAt?new Date(m.closeAt).getTime():null;let active=m.status==='OPEN';if(open&&now<open)active=false;if(close&&now>close)active=false;let label=m.status==='CLOSED'?'Closed':open&&now<open?'Opens later':close&&now>close?'Registration ended':active?'Open':'Not configured';return {m,active,label,open,close}}
 function renderRegistrationSchedule(){let mode=$('regMode')?.value,el=$('regScheduleNotice');if(!el)return;if(!mode){el.textContent='Select a mode to view its match schedule and registration status.';return}let {m,active,label}=scheduleState(mode);el.innerHTML=`<b>${mode} • ${label}</b><br>Match: ${esc(fmtDate(m.matchAt))}<br>Registration: ${esc(fmtDate(m.openAt))} – ${esc(fmtDate(m.closeAt))}`;el.className=active?'msg':'warning'}
 function selectScheduleMode(mode){
@@ -331,8 +334,9 @@ function selectScheduleMode(mode){
  selectRoomMode(mode);
 }
 function renderScheduleEditor(){
- let mode=selectedScheduleMode,m=getSchedules()[mode]||{};
- $('scheduleEditor').innerHTML=`<div class="adminrow"><h3>${mode} MATCH SCHEDULE</h3><div class="fieldgrid"><div class="wide"><label>MATCH DATE & TIME</label><input type="datetime-local" id="schedule_matchAt" value="${esc(m.matchAt||'')}"></div><div><label>REGISTRATION OPENS</label><input type="datetime-local" id="schedule_openAt" value="${esc(m.openAt||'')}"></div><div><label>REGISTRATION CLOSES</label><input type="datetime-local" id="schedule_closeAt" value="${esc(m.closeAt||'')}"></div><div class="wide"><label>REGISTRATION CONTROL</label><select id="schedule_status"><option value="CLOSED" ${m.status!=='OPEN'?'selected':''}>CLOSED</option><option value="OPEN" ${m.status==='OPEN'?'selected':''}>OPEN (within set dates)</option></select></div></div></div>`;
+ let mode=selectedScheduleMode,m=getSchedules()[mode]||{},today=localDateStamp(),minDate=today+'T00:00';
+ const matchAt=keepDateCurrent(m.matchAt,'22:00'),openAt=keepDateCurrent(m.openAt,'18:00'),closeAt=keepDateCurrent(m.closeAt,'21:00');
+ $('scheduleEditor').innerHTML=`<div class="adminrow"><h3>${mode} MATCH SCHEDULE</h3><p class="note">Date automatically starts from today (${today}). Future dates can also be selected.</p><div class="fieldgrid"><div class="wide"><label>MATCH DATE & TIME</label><input type="datetime-local" id="schedule_matchAt" min="${minDate}" value="${esc(matchAt)}"></div><div><label>REGISTRATION OPENS</label><input type="datetime-local" id="schedule_openAt" min="${minDate}" value="${esc(openAt)}"></div><div><label>REGISTRATION CLOSES</label><input type="datetime-local" id="schedule_closeAt" min="${minDate}" value="${esc(closeAt)}"></div><div class="wide"><label>REGISTRATION CONTROL</label><select id="schedule_status"><option value="CLOSED" ${m.status!=='OPEN'?'selected':''}>CLOSED</option><option value="OPEN" ${m.status==='OPEN'?'selected':''}>OPEN (within set dates)</option></select></div></div></div>`;
 }
 async function saveSchedules(){
  let mode=selectedScheduleMode;
@@ -345,20 +349,45 @@ async function saveSchedules(){
 }
 function renderModeSchedules(){let schedules=getSchedules();let html=MODES.map(mode=>{let {m,label}=scheduleState(mode);return `<div class="adminrow"><h3>${mode} <span class="tag">${label}</span></h3><div class="note">Match: ${esc(fmtDate(m.matchAt))}<br>Registration: ${esc(fmtDate(m.openAt))} – ${esc(fmtDate(m.closeAt))}</div></div>`}).join('');$('matchSchedule').innerHTML=html}
 $('regForm').onsubmit=async e=>{e.preventDefault();let f=e.target,d=Object.fromEntries(new FormData(f));if(!f.reportValidity())return;if(!d.mode){$('regMsg').innerHTML='<div class="warning">Please select a tournament mode before submitting registration.</div>';return}if(d.passkey.trim().length<6){$('regMsg').innerHTML='<div class="warning">Passkey must be at least 6 characters.</div>';return}if(d.passkey!==d.confirmPasskey){$('regMsg').innerHTML='<div class="warning">Passkey and Confirm Passkey do not match.</div>';return}let sched=scheduleState(d.mode);if(!sched.active){$('regMsg').innerHTML='<div class="warning">Registration for '+d.mode+' is not open right now. Please check the schedule.</div>';return}const btn=f.querySelector('button[type=submit]');btn.disabled=true;btn.textContent='SUBMITTING…';try{const team=d.team.trim(),utr=d.utr.trim(),lookupId=await makeLookupId(team,utr),passkeyKey=await makePasskeyKey(d.passkey);const existing=await db.collection('publicStatus').doc(lookupId).get();if(existing.exists)throw new Error('This team and UTR are already registered. Please check your status instead.');const passkeyExists=await db.collection('publicStatus').doc(passkeyKey).get();if(passkeyExists.exists)throw new Error('This Passkey is already in use. Please create a different Passkey.');const fee=getConfig()[d.mode].fee;const regRef=db.collection('registrations').doc();const batch=db.batch();const createdAt=firebase.firestore.FieldValue.serverTimestamp();batch.set(regRef,{mode:d.mode,fee,team,phone:d.phone,utr,lookupId,passkeyKey,status:'PENDING',createdAt});batch.set(db.collection('publicStatus').doc(lookupId),{lookupId,passkeyKey,mode:d.mode,status:'PENDING',slot:null,createdAt});batch.set(db.collection('publicStatus').doc(passkeyKey),{lookupId,passkeyKey,mode:d.mode,status:'PENDING',slot:null,createdAt});await batch.commit();f.reset();updateTeamLabel();$('regMsg').innerHTML='<div class="msg">Registration submitted successfully! Payment verification is pending. Remember your Passkey to check your status. Your slot and match details will be available after admin approval.</div>';}catch(err){console.error(err);$('regMsg').innerHTML='<div class="warning">'+esc(err.message||'Could not submit registration. Please try again.')+'</div>'}finally{btn.disabled=false;btn.textContent='SUBMIT REGISTRATION'}};
-let matchPassTimer=null;
+let matchPassTimer=null,matchPassRefreshTimer=null;
 function startMatchPassCountdown(unlockAt,targetId){
  if(matchPassTimer)clearInterval(matchPassTimer);
- const tick=()=>{const el=$(targetId);if(!el){if(matchPassTimer)clearInterval(matchPassTimer);return}const left=Math.max(0,unlockAt-Date.now());if(left<=0){el.textContent='ACCESS UNLOCKED';if(matchPassTimer)clearInterval(matchPassTimer);return}const days=Math.floor(left/86400000),hours=Math.floor(left%86400000/3600000),mins=Math.floor(left%3600000/60000),secs=Math.floor(left%60000/1000);el.textContent=(days?days+'D ':'')+[hours,mins,secs].map(v=>String(v).padStart(2,'0')).join(' : ')};
- tick();matchPassTimer=setInterval(tick,1000);
+ const tick=()=>{
+  const el=$(targetId);if(!el){if(matchPassTimer)clearInterval(matchPassTimer);matchPassTimer=null;return}
+  const left=Math.max(0,unlockAt-Date.now());
+  if(left<=0){
+   el.textContent='UNLOCKING ROOM ACCESS…';if(matchPassTimer)clearInterval(matchPassTimer);matchPassTimer=null;
+   // Re-fetch Firestore automatically: players no longer need to tap CHECK STATUS again.
+   const pass=$('statusPasskey')?.value.trim();if(pass)setTimeout(()=>checkStatus(true),350);
+   if(!matchPassRefreshTimer)matchPassRefreshTimer=setInterval(()=>{const p=$('statusPasskey')?.value.trim();if(!p){clearInterval(matchPassRefreshTimer);matchPassRefreshTimer=null;return}checkStatus(true)},5000);
+   return;
+  }
+  const days=Math.floor(left/86400000),hours=Math.floor(left%86400000/3600000),mins=Math.floor(left%3600000/60000),secs=Math.floor(left%60000/1000);
+  el.textContent=(days?days+'D ':'')+[hours,mins,secs].map(v=>String(v).padStart(2,'0')).join(' : ');
+ };
+ tick();if(unlockAt>Date.now())matchPassTimer=setInterval(tick,1000);
 }
-function copyMatchValue(value,button){
- const done=()=>{if(button){const old=button.textContent;button.textContent='COPIED ✓';setTimeout(()=>button.textContent=old,1400)}};
- if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(value).then(done).catch(()=>fallbackCopy(value,done))}else fallbackCopy(value,done);
+async function copyMatchValue(value,button){
+ const original=button?.textContent||'COPY';
+ const copied=()=>{if(button){button.textContent='COPIED ✓';button.disabled=false;setTimeout(()=>{button.textContent=original},1600)}};
+ if(button){button.disabled=true;button.textContent='COPYING…'}
+ try{
+  let ok=false;
+  if(navigator.clipboard&&window.isSecureContext){try{await navigator.clipboard.writeText(String(value));ok=true}catch(clipErr){console.warn('Clipboard API unavailable; trying fallback:',clipErr)}}
+  if(!ok)ok=fallbackCopy(value);
+  if(!ok)throw new Error('Clipboard permission unavailable');
+  copied();
+ }catch(err){console.warn('Clipboard copy failed:',err);if(button){button.disabled=false;button.textContent=original}alert('Copy nahi ho paya. Please Room ID / Password ko long-press karke manually copy karein.');}
 }
-function fallbackCopy(value,done){const el=document.createElement('textarea');el.value=value;el.style.position='fixed';el.style.opacity='0';document.body.appendChild(el);el.select();try{document.execCommand('copy');done()}catch(e){}el.remove()}
-async function checkStatus(){
+function fallbackCopy(value){
+ const el=document.createElement('textarea');el.value=String(value);el.setAttribute('readonly','');el.style.position='fixed';el.style.left='0';el.style.top='0';el.style.width='2px';el.style.height='2px';el.style.opacity='0.01';document.body.appendChild(el);
+ el.focus({preventScroll:true});el.select();el.setSelectionRange(0,el.value.length);
+ let ok=false;try{ok=document.execCommand('copy')===true}catch(e){ok=false}el.blur();el.remove();return ok;
+}
+async function checkStatus(autoRefresh=false){
+ if(matchPassTimer){clearInterval(matchPassTimer);matchPassTimer=null}if(!autoRefresh&&matchPassRefreshTimer){clearInterval(matchPassRefreshTimer);matchPassRefreshTimer=null}
  const passkey=$('statusPasskey').value.trim();if(passkey.length<6){$('statusMsg').innerHTML='<div class="warning">Enter the Passkey you created during registration.</div>';return}
- const box=$('statusMsg');if(matchPassTimer)clearInterval(matchPassTimer);box.textContent='Checking registration…';
+ const box=$('statusMsg');box.textContent='Checking registration…';
  try{
   const passkeyKey=await makePasskeyKey(passkey),snap=await db.collection('publicStatus').doc(passkeyKey).get();
   if(!snap.exists){box.innerHTML='<div class="warning">No registration found for this Passkey. Please check it and try again.</div>';return}
@@ -371,13 +400,13 @@ async function checkStatus(){
   html+='<section class="room-card"><div class="room-top"><div class="match-pass-title">🔥 HELLFIRE MATCH PASS</div><span class="pass-chip">'+(st==='APPROVED'?'CONFIRMED':st==='PENDING'?'IN REVIEW':st)+'</span></div><div class="pass-meta"><div><small>Game mode</small><b>'+esc(actualMode)+'</b></div><div><small>Slot number</small><b>'+esc(slot)+'</b></div><div><small>Match schedule</small><b>'+esc(matchAt)+'</b></div></div>';
   if(st==='APPROVED'&&accessId){
    const roomSnap=await db.collection('roomAccess').doc(accessId).get(),unlock=getRoomUnlocks()[actualMode]||'',unlockAt=unlock?new Date(unlock).getTime():Infinity;
-   if(roomSnap.exists){const room=roomSnap.data();if(Date.now()>=unlockAt&&room.roomId&&room.roomPassword){
-    html+='<div class="room-top" style="margin-top:12px"><b>🎮 MATCH ACCESS</b><span class="pass-chip">UNLOCKED</span></div><div class="room-grid"><div class="room-cell"><div class="room-label">Room ID</div><div class="room-value">'+esc(room.roomId)+'</div><button class="copy-room" onclick="copyMatchValue('+JSON.stringify(String(room.roomId)).replace(/</g,'\\u003c')+',this)">COPY ROOM ID</button></div><div class="room-cell"><div class="room-label">Room Password</div><div class="room-value">'+esc(room.roomPassword)+'</div><button class="copy-room" onclick="copyMatchValue('+JSON.stringify(String(room.roomPassword)).replace(/</g,'\\u003c')+',this)">COPY PASSWORD</button></div></div><div class="pass-foot">Keep your room credentials private. Join only at the announced match time.</div>';
+   const room=roomSnap.exists?(roomSnap.data()||{}):{};
+   if(room.roomId&&room.roomPassword&&Date.now()>=unlockAt){
+    if(matchPassRefreshTimer){clearInterval(matchPassRefreshTimer);matchPassRefreshTimer=null}
+    html+='<div class="room-top" style="margin-top:12px"><b>🎮 MATCH ACCESS</b><span class="pass-chip">UNLOCKED</span></div><div class="room-grid"><div class="room-cell"><div class="room-label">Room ID</div><div class="room-value">'+esc(room.roomId)+'</div><button class="copy-room" onclick="copyMatchValue('+JSON.stringify(String(room.roomId)).replace(/</g,'\u003c')+',this)">COPY ROOM ID</button></div><div class="room-cell"><div class="room-label">Room Password</div><div class="room-value">'+esc(room.roomPassword)+'</div><button class="copy-room" onclick="copyMatchValue('+JSON.stringify(String(room.roomPassword)).replace(/</g,'\u003c')+',this)">COPY PASSWORD</button></div></div><div class="pass-foot">Keep your room credentials private. Join only at the announced match time.</div>';
    }else{
-    const countdownId='matchUnlockCountdown';html+='<div class="unlock-panel"><div class="eyebrow">SECURE ROOM ACCESS</div><div class="unlock-time" id="'+countdownId+'">LOCKED</div><p>Room ID & Password unlock automatically at</p><b>'+esc(unlock?fmtDate(unlock):'the announced release time')+'</b><p>Your credentials will appear here once access opens.</p></div>';
-    if(unlock&&Number.isFinite(unlockAt))setTimeout(()=>startMatchPassCountdown(unlockAt,countdownId),0);
-   }}else{
-    html+='<div class="unlock-panel"><div class="eyebrow">ROOM ACCESS PREPARATION</div><div class="unlock-time">LOCKED</div><p>Your match room details are being prepared by the tournament admin.</p></div>';
+    const countdownId='matchUnlockCountdown';html+='<div class="unlock-panel"><div class="eyebrow">SECURE ROOM ACCESS</div><div class="unlock-time" id="'+countdownId+'">LOCKED</div><p>Room ID & Password unlock automatically at</p><b>'+esc(unlock?fmtDate(unlock):'the announced release time')+'</b><p>Your credentials will appear here once access opens. This page will refresh access automatically.</p></div>';
+    if(unlock&&Number.isFinite(unlockAt)){if(unlockAt>Date.now())setTimeout(()=>startMatchPassCountdown(unlockAt,countdownId),0);else if(!matchPassRefreshTimer)matchPassRefreshTimer=setInterval(()=>{const p=$('statusPasskey')?.value.trim();if(p)checkStatus(true);else{clearInterval(matchPassRefreshTimer);matchPassRefreshTimer=null}},5000);}
    }
   }else if(st==='APPROVED'){
    html+='<div class="unlock-panel"><div class="eyebrow">MATCH ACCESS</div><div class="unlock-time">COMING SOON</div><p>Room credentials will appear here after the admin publishes them.</p></div>';
@@ -402,7 +431,8 @@ function selectRoomMode(mode){
  $('roomModeTitle').textContent=mode+' ROOM SETTINGS';
  $('roomId').placeholder='Enter '+mode+' room ID';$('roomPassword').placeholder='Enter '+mode+' room password';
  const room=privateMatchSettings.rooms?.[mode]||{};$('roomId').value=room.roomId||'';$('roomPassword').value=room.roomPassword||'';
- $('roomUnlock').value=getRoomUnlocks()[mode]||'';
+ $('roomUnlock').min=localDateStamp()+'T00:00';
+ $('roomUnlock').value=keepDateCurrent(getRoomUnlocks()[mode]||'','22:00');
 }
 function loadMatchSettings(){
  let m=getMatchSettings();$('announcementInput').value=m.announcement||'';selectedRoomMode=selectedScheduleMode;renderScheduleEditor();$('supportPhone').value=m.supportPhone||'';selectRoomMode(selectedScheduleMode);
