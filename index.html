@@ -174,18 +174,34 @@ td:first-child{color:#e2b66d}
 <div id="adminTab-match" class="hidden">
 <div class="card section"><h2>Match controls & player updates</h2>
 <label>ANNOUNCEMENT FOR PLAYERS</label><textarea id="announcementInput" rows="3" style="width:100%;padding:12px;background:#090e17;border:1px solid #344257;border-radius:9px;color:white" placeholder="Example: Report 15 minutes before match start."></textarea>
-<h3 style="margin:16px 0 4px">Select mode</h3><p class="note">Pehle mode select karein. Neeche usi mode ka match schedule aur room access manage hoga.</p>
+<div style="margin:16px 0 6px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+<div><h3 style="margin:0">Scheduled matches</h3><p class="note" style="margin:4px 0 0">Jitne chahe utne matches add aur manage karein.</p></div>
+<button type="button" onclick="openAddMatchForm()">+ ADD MATCH</button>
+</div>
+<div id="matchListAdmin"></div>
+<div id="matchFormPanel" class="mode-panel hidden" style="margin-top:14px">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
+<h3 id="matchFormHeading" style="margin:0">ADD NEW MATCH</h3>
+<button type="button" class="secondary" style="padding:7px 11px;font-size:11px" onclick="closeMatchForm()">✕ CLOSE</button>
+</div>
+<label>SELECT MODE</label>
 <div class="mode-picker" id="scheduleModePicker"><button type="button" class="active" onclick="selectScheduleMode('SOLO')">⚡ SOLO</button><button type="button" onclick="selectScheduleMode('DUO')">👥 DUO</button><button type="button" onclick="selectScheduleMode('SQUAD')">🏆 SQUAD</button></div>
+<label>MATCH TITLE / LABEL (OPTIONAL)</label><input id="matchTitleInput" maxlength="40" placeholder="e.g. Match 1 — Erangel / Evening Scrim">
 <h3 style="margin:16px 0 4px">Date &amp; timing</h3><div id="scheduleEditor"></div>
-<h3 style="margin:18px 0 5px">Room ID &amp; password</h3><p class="note">Yeh details sirf upar selected mode ke liye hain.</p>
+<h3 style="margin:18px 0 5px">Room ID &amp; password</h3><p class="note">Yeh details is match ke liye hain.</p>
 <div class="mode-panel"><h3 id="roomModeTitle">SOLO ROOM SETTINGS</h3>
 <label>ROOM ID</label><input id="roomId" placeholder="Enter SOLO room ID">
 <label>ROOM PASSWORD</label><input id="roomPassword" placeholder="Enter SOLO room password">
-<label>ID-PASSWORD RELEASE DATE &amp; TIME</label><input id="roomUnlock" type="datetime-local"><p class="note">Approved players will see this mode’s Room ID and Password only from this date and time.</p>
+<label>ID-PASSWORD RELEASE DATE &amp; TIME</label><input id="roomUnlock" type="datetime-local"><p class="note">Approved players will see this match’s Room ID and Password only from this date and time.</p>
 </div>
-<label>SUPPORT WHATSAPP NUMBER (10 digits) — COMMON FOR ALL MODES</label><input id="supportPhone" inputmode="numeric" maxlength="10" placeholder="e.g. 9876543210">
-<button class="gold" onclick="saveMatchSettings()">SAVE SELECTED MODE SETTINGS</button><div id="matchMsg"></div>
-<p class="note">Each mode has its own Room ID, Password and unlock time. Approved players will only receive the room details for their registered mode. Registration schedule is controlled separately for each mode.</p>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+<button type="button" class="gold" onclick="saveMatchItem()">SAVE MATCH</button>
+<button type="button" class="secondary" onclick="closeMatchForm()">CANCEL</button>
+</div>
+</div>
+<label style="margin-top:18px">SUPPORT WHATSAPP NUMBER (10 digits) — COMMON FOR ALL MODES</label><input id="supportPhone" inputmode="numeric" maxlength="10" placeholder="e.g. 9876543210">
+<button class="gold" onclick="saveGeneralMatchSettings()">SAVE ANNOUNCEMENT &amp; SUPPORT</button><div id="matchMsg"></div>
+<p class="note">Each match has its own Mode, Date &amp; Timing, Room ID, Password and unlock time. Approved players will see the schedule and room details for their registered mode.</p>
 </div>
 </div>
 <div id="adminTab-registrations" class="hidden"><div class="card section"><h2>Registration requests</h2><div id="requests"></div></div></div>
@@ -224,27 +240,49 @@ const CONFIG_KEY='hellfire_tournament_config_v1', SCHEDULE_KEY='hellfire_mode_sc
 const DEFAULT_CONFIG={SOLO:{fee:30,prize:1000,total:70,first:1,last:70},DUO:{fee:50,prize:1500,total:25,first:8,last:25},SQUAD:{fee:40,prize:2000,total:25,first:8,last:25},currency:'₹'};
 const SETTINGS_REF=db.collection('siteSettings').doc('main');
 const PRIVATE_REF=db.collection('adminSettings').doc('main');
-let privateMatchSettings={rooms:{SOLO:{roomId:'',roomPassword:''},DUO:{roomId:'',roomPassword:''},SQUAD:{roomId:'',roomPassword:''}}};
+let privateMatchSettings={rooms:{SOLO:{roomId:'',roomPassword:''},DUO:{roomId:'',roomPassword:''},SQUAD:{roomId:'',roomPassword:''}},matchRooms:{}};
 let selectedRoomMode='SOLO';
 let selectedScheduleMode='SOLO';
-let cloudSettings={config:DEFAULT_CONFIG,schedules:{},matchSettings:{},scores:null};
+let editingMatchId=null;
+let cloudSettings={config:DEFAULT_CONFIG,schedules:{},matches:[],matchSettings:{},scores:null};
 function safeLocal(key,fallback){try{return JSON.parse(localStorage.getItem(key)||'null')??fallback}catch(e){return fallback}}
 function getConfig(){return {...DEFAULT_CONFIG,...(cloudSettings.config||{})}}
 const getSchedules=()=>cloudSettings.schedules||{};
 const getMatchSettings=()=>cloudSettings.matchSettings||{};
-function renderAllSharedSettings(){updateTeamLabel();renderSlots();renderTournamentCards();renderHomeUpdates();renderScores()}
-SETTINGS_REF.onSnapshot(snap=>{if(snap.exists){const d=snap.data()||{};cloudSettings={config:{...DEFAULT_CONFIG,...(d.config||{})},schedules:d.schedules||{},matchSettings:d.matchSettings||{},scores:Array.isArray(d.scores)?d.scores:null};if(cloudSettings.scores)scores=cloudSettings.scores;renderAllSharedSettings()}},err=>console.warn('Shared settings not readable; check Firestore Rules:',err));
+function getMatchesList(){
+ if(Array.isArray(cloudSettings.matches)&&cloudSettings.matches.length)return cloudSettings.matches;
+ const s=getSchedules(),u=getRoomUnlocks(),list=[];
+ ['SOLO','DUO','SQUAD'].forEach(mode=>{
+  const m=s[mode];
+  if(m&&(m.matchAt||m.openAt||m.closeAt||m.status==='OPEN')){
+   list.push({id:'legacy_'+mode,mode,title:'',matchAt:m.matchAt||'',openAt:m.openAt||'',closeAt:m.closeAt||'',status:m.status||'CLOSED',roomUnlock:u[mode]||''});
+  }
+ });
+ return list;
+}
+function renderAllSharedSettings(){updateTeamLabel();renderSlots();renderTournamentCards();renderHomeUpdates();renderScores();if($('matchListAdmin'))renderMatchListAdmin()}
+SETTINGS_REF.onSnapshot(snap=>{if(snap.exists){const d=snap.data()||{};cloudSettings={config:{...DEFAULT_CONFIG,...(d.config||{})},schedules:d.schedules||{},matches:Array.isArray(d.matches)?d.matches:[],matchSettings:d.matchSettings||{},scores:Array.isArray(d.scores)?d.scores:null};if(cloudSettings.scores)scores=cloudSettings.scores;renderAllSharedSettings()}},err=>console.warn('Shared settings not readable; check Firestore Rules:',err));
 async function ensureSettingsDoc(){
  const oldMatch=safeLocal('hellfire_match_settings',{});
  const snap=await SETTINGS_REF.get();
- if(!snap.exists){const oldScores=safeLocal(SCORE,null),oldConfig=safeLocal(CONFIG_KEY,DEFAULT_CONFIG),oldSchedules=safeLocal(SCHEDULE_KEY,{});await SETTINGS_REF.set({config:{...DEFAULT_CONFIG,...oldConfig},schedules:oldSchedules,matchSettings:{announcement:oldMatch.announcement||'',roomUnlock:oldMatch.roomUnlock||'',supportPhone:oldMatch.supportPhone||''},scores:oldScores||scores,createdAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true})}
+ if(!snap.exists){const oldScores=safeLocal(SCORE,null),oldConfig=safeLocal(CONFIG_KEY,DEFAULT_CONFIG),oldSchedules=safeLocal(SCHEDULE_KEY,{});await SETTINGS_REF.set({config:{...DEFAULT_CONFIG,...oldConfig},schedules:oldSchedules,matches:[],matchSettings:{announcement:oldMatch.announcement||'',roomUnlock:oldMatch.roomUnlock||'',supportPhone:oldMatch.supportPhone||''},scores:oldScores||scores,createdAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true})}
  const privateSnap=await PRIVATE_REF.get();
  let raw=privateSnap.exists?(privateSnap.data()||{}):{};
  if(!raw.rooms){const legacy={roomId:raw.roomId||oldMatch.roomId||'',roomPassword:raw.roomPassword||oldMatch.roomPassword||''};raw.rooms={SOLO:{...legacy},DUO:{...legacy},SQUAD:{...legacy}};await PRIVATE_REF.set({rooms:raw.rooms,migratedModeRoomsAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true})}
- privateMatchSettings={rooms:{SOLO:{roomId:raw.rooms?.SOLO?.roomId||'',roomPassword:raw.rooms?.SOLO?.roomPassword||''},DUO:{roomId:raw.rooms?.DUO?.roomId||'',roomPassword:raw.rooms?.DUO?.roomPassword||''},SQUAD:{roomId:raw.rooms?.SQUAD?.roomId||'',roomPassword:raw.rooms?.SQUAD?.roomPassword||''}}};
+ privateMatchSettings={rooms:{SOLO:{roomId:raw.rooms?.SOLO?.roomId||'',roomPassword:raw.rooms?.SOLO?.roomPassword||''},DUO:{roomId:raw.rooms?.DUO?.roomId||'',roomPassword:raw.rooms?.DUO?.roomPassword||''},SQUAD:{roomId:raw.rooms?.SQUAD?.roomId||'',roomPassword:raw.rooms?.SQUAD?.roomPassword||''}},matchRooms:raw.matchRooms||{}};
 }
 function getRoomUnlocks(){const m=getMatchSettings();if(m.roomUnlocks)return m.roomUnlocks;const legacy=m.roomUnlock||'';return {SOLO:legacy,DUO:legacy,SQUAD:legacy}}
-async function writeRoomAccess(x){if(!x||x.status!=='APPROVED'||!x.team||!x.utr)return;const mode=modeOf(x),room=privateMatchSettings.rooms?.[mode]||{},lookupId=x.lookupId||await makeLookupId(x.team,x.utr);if(room.roomId&&room.roomPassword){await db.collection('roomAccess').doc(lookupId).set({mode,roomId:room.roomId,roomPassword:room.roomPassword,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true})}else{await db.collection('roomAccess').doc(lookupId).delete()}}
+function getActiveModeRoom(mode){
+ const modeMatches=getMatchesList().filter(m=>m.mode===mode);
+ if(modeMatches.length){
+  const sorted=[...modeMatches].sort((a,b)=>(a.matchAt||'9999').localeCompare(b.matchAt||'9999'));
+  const upcoming=sorted.find(m=>!m.matchAt||new Date(m.matchAt).getTime()>Date.now()-7200000)||sorted[sorted.length-1];
+  const mr=privateMatchSettings.matchRooms?.[upcoming.id];
+  if(mr&&(mr.roomId||mr.roomPassword))return mr;
+ }
+ return privateMatchSettings.rooms?.[mode]||{};
+}
+async function writeRoomAccess(x){if(!x||x.status!=='APPROVED'||!x.team||!x.utr)return;const mode=modeOf(x),room=getActiveModeRoom(mode),lookupId=x.lookupId||await makeLookupId(x.team,x.utr);if(room.roomId&&room.roomPassword){await db.collection('roomAccess').doc(lookupId).set({mode,roomId:room.roomId,roomPassword:room.roomPassword,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true})}else{await db.collection('roomAccess').doc(lookupId).delete()}}
 async function syncApprovedRoomAccess(){for(const x of load().filter(r=>r.status==='APPROVED')){try{await writeRoomAccess(x)}catch(e){console.warn('Room access sync:',e)}}}
 async function saveSharedSettings(patch){if(!auth.currentUser||auth.currentUser.uid!==ADMIN_UID)throw new Error('Admin login required.');await SETTINGS_REF.set({...patch,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true})}
 async function saveTournamentSettings(){let c=getConfig();for(let mode of MODES){let fee=+$(`${mode}_fee`).value,prize=+$(`${mode}_prize`).value,total=+$(`${mode}_total`).value,first=+$(`${mode}_first`).value,last=+$(`${mode}_last`).value;if(fee<0||prize<0||total<1||total>200||first<1||last<first||last>total){alert('Please check '+mode+' settings. Slot range must be within total slots.');return}c[mode]={fee,prize,total,first,last}}try{await saveSharedSettings({config:c});$('tournamentSettingsMsg').innerHTML='<div class="msg">Tournament settings saved and synced for all players.</div>'}catch(e){alert(e.message||'Could not save tournament settings. Check Firestore Rules.')}}
@@ -268,29 +306,142 @@ function slotConfig(mode){let m=getConfig()[mode];return {total:m.total,first:m.
 function renderSlots(){let mode=$('slotMode')?.value||'',grid=$('slotGrid'),tag=$('slotRangeTag');if(!mode){grid.innerHTML='';grid.style.display='none';tag.style.display='none';$('slotHelp').textContent='Select SOLO, DUO or SQUAD to view that mode’s slot availability.';return}let rows=load(),mr=rows.filter(x=>modeOf(x)===mode),cfg=slotConfig(mode),taken=adminRowsLoaded?mr.filter(x=>x.status==='APPROVED').map(x=>Number(x.slot)):publicTaken[mode];grid.style.display='grid';tag.style.display='inline-flex';tag.textContent=`${mode} • ${cfg.total} SLOTS • ${String(cfg.first).padStart(2,'0')}–${String(cfg.last).padStart(2,'0')} OPEN`;$('slotHelp').textContent=`${mode}: slots ${cfg.first}–${cfg.last} are ON. Other slots are OFF. Green = allotted, amber = pending verification, dark = OFF.`;grid.innerHTML=Array.from({length:cfg.total},(_,i)=>{let n=i+1,a=taken.includes(n),p=adminRowsLoaded&&mr.some(x=>Number(x.requestedSlot)===n&&x.status==='PENDING'),off=n<cfg.first||n>cfg.last;let cls=off?'locked':a?'taken':p?'pending':'';return `<div class="slot ${cls}"><b>#${String(n).padStart(2,'0')}</b><small>${off?'OFF':a?'ALLOTTED':p?'PENDING':'OPEN'}</small></div>`}).join('')}
 const MODES=['SOLO','DUO','SQUAD'];
 const fmtDate=v=>v?new Date(v).toLocaleString([], {dateStyle:'medium',timeStyle:'short'}):'Not set';
-function scheduleState(mode){let m=getSchedules()[mode]||{};let now=Date.now(),open=m.openAt?new Date(m.openAt).getTime():null,close=m.closeAt?new Date(m.closeAt).getTime():null;let active=m.status==='OPEN';if(open&&now<open)active=false;if(close&&now>close)active=false;let label=m.status==='CLOSED'?'Closed':open&&now<open?'Opens later':close&&now>close?'Registration ended':active?'Open':'Not configured';return {m,active,label,open,close}}
-function renderRegistrationSchedule(){let mode=$('regMode')?.value,el=$('regScheduleNotice');if(!el)return;if(!mode){el.textContent='Select a mode to view its match schedule and registration status.';return}let {m,active,label}=scheduleState(mode);el.innerHTML=`<b>${mode} • ${label}</b><br>Match: ${esc(fmtDate(m.matchAt))}<br>Registration: ${esc(fmtDate(m.openAt))} – ${esc(fmtDate(m.closeAt))}`;el.className=active?'msg':'warning'}
-function selectScheduleMode(mode){
+function itemScheduleState(m){m=m||{};let now=Date.now(),open=m.openAt?new Date(m.openAt).getTime():null,close=m.closeAt?new Date(m.closeAt).getTime():null;let active=m.status==='OPEN';if(open&&now<open)active=false;if(close&&now>close)active=false;let label=m.status==='CLOSED'?'Closed':open&&now<open?'Opens later':close&&now>close?'Registration ended':active?'Open':'Not configured';return {m,active,label,open,close}}
+function scheduleState(mode){
+ const list=getMatchesList().filter(x=>x.mode===mode);
+ if(list.length){
+  const states=list.map(itemScheduleState);
+  const openOne=states.find(s=>s.active);
+  if(openOne)return openOne;
+  const upcomingOne=states.find(s=>s.m.matchAt&&new Date(s.m.matchAt).getTime()>Date.now());
+  return upcomingOne||states[states.length-1];
+ }
+ return itemScheduleState(getSchedules()[mode]||{});
+}
+function renderRegistrationSchedule(){let mode=$('regMode')?.value,el=$('regScheduleNotice');if(!el)return;if(!mode){el.textContent='Select a mode to view its match schedule and registration status.';return}const list=getMatchesList().filter(x=>x.mode===mode);if(list.length>1){const anyOpen=list.some(x=>itemScheduleState(x).active);el.innerHTML=list.map((item,idx)=>{let {m,label}=itemScheduleState(item);return `<b>${mode}${m.title?' • '+esc(m.title):' • Match '+(idx+1)} (${label})</b><br>Match: ${esc(fmtDate(m.matchAt))}<br>Registration: ${esc(fmtDate(m.openAt))} – ${esc(fmtDate(m.closeAt))}`}).join('<hr style="border:0;border-top:1px solid #35404b;margin:8px 0">');el.className=anyOpen?'msg':'warning';return}let {m,active,label}=scheduleState(mode);el.innerHTML=`<b>${mode}${m.title?' • '+esc(m.title):''} • ${label}</b><br>Match: ${esc(fmtDate(m.matchAt))}<br>Registration: ${esc(fmtDate(m.openAt))} – ${esc(fmtDate(m.closeAt))}`;el.className=active?'msg':'warning'}
+function openAddMatchForm(){
+ editingMatchId=null;
+ $('matchFormHeading').textContent='ADD NEW MATCH';
+ $('matchTitleInput').value='';
+ selectScheduleMode('SOLO');
+ $('roomId').value='';
+ $('roomPassword').value='';
+ $('roomUnlock').value='';
+ $('matchFormPanel').classList.remove('hidden');
+ $('matchFormPanel').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+function editMatchItem(id){
+ const item=getMatchesList().find(x=>x.id===id);
+ if(!item)return;
+ editingMatchId=id;
+ $('matchFormHeading').textContent='EDIT MATCH';
+ $('matchTitleInput').value=item.title||'';
+ selectScheduleMode(item.mode||'SOLO',item);
+ const mr=privateMatchSettings.matchRooms?.[id]||privateMatchSettings.rooms?.[item.mode||'SOLO']||{};
+ $('roomId').value=mr.roomId||'';
+ $('roomPassword').value=mr.roomPassword||'';
+ $('roomUnlock').value=item.roomUnlock||getRoomUnlocks()[item.mode||'SOLO']||'';
+ $('matchFormPanel').classList.remove('hidden');
+ $('matchFormPanel').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+function closeMatchForm(){
+ editingMatchId=null;
+ $('matchFormPanel').classList.add('hidden');
+}
+function selectScheduleMode(mode,prefill=null){
  selectedScheduleMode=mode;
  selectedRoomMode=mode;
  document.querySelectorAll('#scheduleModePicker button').forEach(b=>b.classList.toggle('active',b.textContent.includes(mode)));
- renderScheduleEditor();
- selectRoomMode(mode);
+ renderScheduleEditor(prefill);
+ $('roomModeTitle').textContent=mode+' ROOM SETTINGS';
+ $('roomId').placeholder='Enter '+mode+' room ID';
+ $('roomPassword').placeholder='Enter '+mode+' room password';
 }
-function renderScheduleEditor(){
- let mode=selectedScheduleMode,m=getSchedules()[mode]||{};
+function renderScheduleEditor(prefill=null){
+ let mode=selectedScheduleMode,m=prefill||{};
  $('scheduleEditor').innerHTML=`<div class="adminrow"><h3>${mode} MATCH SCHEDULE</h3><div class="fieldgrid"><div class="wide"><label>MATCH DATE & TIME</label><input type="datetime-local" id="schedule_matchAt" value="${esc(m.matchAt||'')}"></div><div><label>REGISTRATION OPENS</label><input type="datetime-local" id="schedule_openAt" value="${esc(m.openAt||'')}"></div><div><label>REGISTRATION CLOSES</label><input type="datetime-local" id="schedule_closeAt" value="${esc(m.closeAt||'')}"></div><div class="wide"><label>REGISTRATION CONTROL</label><select id="schedule_status"><option value="CLOSED" ${m.status!=='OPEN'?'selected':''}>CLOSED</option><option value="OPEN" ${m.status==='OPEN'?'selected':''}>OPEN (within set dates)</option></select></div></div></div>`;
 }
-async function saveSchedules(){
- let mode=selectedScheduleMode;
- let matchAt=$('schedule_matchAt').value,openAt=$('schedule_openAt').value,closeAt=$('schedule_closeAt').value,status=$('schedule_status').value;
- if(openAt&&closeAt&&new Date(closeAt)<=new Date(openAt)){alert(mode+': closing time must be after opening time.');return false}
- if(matchAt&&closeAt&&new Date(matchAt)<new Date(closeAt)){alert(mode+': match time should be after registration closes.');return false}
- let schedules={...getSchedules(),[mode]:{matchAt,openAt,closeAt,status}};
- try{await saveSharedSettings({schedules});$('matchMsg').innerHTML='<div class="msg">'+mode+' schedule saved. Other modes remain unchanged.</div>';renderHomeUpdates();renderRegistrationSchedule();return true}
- catch(e){alert(e.message||'Could not save schedule. Check Firestore Rules.');return false}
+function renderMatchListAdmin(){
+ const list=getMatchesList();
+ $('matchListAdmin').innerHTML=list.length?list.map((item,idx)=>{
+  const {label}=itemScheduleState(item);
+  const mr=privateMatchSettings.matchRooms?.[item.id]||privateMatchSettings.rooms?.[item.mode]||{};
+  return `<div class="adminrow"><h3>${esc(item.mode)}${item.title?' — '+esc(item.title):' — Match '+(idx+1)} <span class="tag">${label}</span></h3><div class="note">Match: ${esc(fmtDate(item.matchAt))}<br>Registration: ${esc(fmtDate(item.openAt))} – ${esc(fmtDate(item.closeAt))}<br>Room ID: ${mr.roomId?esc(mr.roomId):'Not set'} • Release: ${item.roomUnlock?esc(fmtDate(item.roomUnlock)):'Not set'}</div><div class="actions"><button type="button" class="secondary" onclick="editMatchItem('${esc(item.id)}')">EDIT MATCH</button><button type="button" class="danger" onclick="deleteMatchItem('${esc(item.id)}')">DELETE</button></div></div>`;
+ }).join(''):'<p class="note">No matches scheduled yet. Click <b>+ ADD MATCH</b> to schedule your first match.</p>';
 }
-function renderModeSchedules(){let schedules=getSchedules();let html=MODES.map(mode=>{let {m,label}=scheduleState(mode);return `<div class="adminrow"><h3>${mode} <span class="tag">${label}</span></h3><div class="note">Match: ${esc(fmtDate(m.matchAt))}<br>Registration: ${esc(fmtDate(m.openAt))} – ${esc(fmtDate(m.closeAt))}</div></div>`}).join('');$('matchSchedule').innerHTML=html}
+async function syncLegacyFromMatches(matches,matchRooms){
+ const schedules={},unlocks={},rooms={SOLO:{roomId:'',roomPassword:''},DUO:{roomId:'',roomPassword:''},SQUAD:{roomId:'',roomPassword:''}};
+ MODES.forEach(mode=>{
+  const mm=matches.filter(x=>x.mode===mode);
+  if(mm.length){
+   const chosen=mm.find(x=>itemScheduleState(x).active)||mm[mm.length-1];
+   schedules[mode]={matchAt:chosen.matchAt||'',openAt:chosen.openAt||'',closeAt:chosen.closeAt||'',status:chosen.status||'CLOSED'};
+   unlocks[mode]=chosen.roomUnlock||'';
+   if(matchRooms[chosen.id])rooms[mode]=matchRooms[chosen.id];
+  }
+ });
+ return {schedules,unlocks,rooms};
+}
+async function saveMatchItem(){
+ const mode=selectedScheduleMode;
+ const title=$('matchTitleInput').value.trim();
+ const matchAt=$('schedule_matchAt').value,openAt=$('schedule_openAt').value,closeAt=$('schedule_closeAt').value,status=$('schedule_status').value;
+ const roomId=$('roomId').value.trim(),roomPassword=$('roomPassword').value.trim(),releaseAt=$('roomUnlock').value;
+ if(openAt&&closeAt&&new Date(closeAt)<=new Date(openAt)){alert(mode+': closing time must be after opening time.');return}
+ if(matchAt&&closeAt&&new Date(matchAt)<new Date(closeAt)){alert(mode+': match time should be after registration closes.');return}
+ if((roomId||roomPassword)&&(!roomId||!roomPassword)){alert('Please enter both Room ID and Room Password.');return}
+ if((roomId||roomPassword)&&!releaseAt){alert('Please set the ID-PASSWORD RELEASE DATE & TIME before saving room details.');$('roomUnlock').focus();return}
+ const id=editingMatchId||('match_'+Date.now());
+ let matches=[...getMatchesList()];
+ const newItem={id,mode,title,matchAt,openAt,closeAt,status,roomUnlock:releaseAt};
+ const existingIdx=matches.findIndex(x=>x.id===id);
+ if(existingIdx>=0)matches[existingIdx]=newItem;
+ else matches.push(newItem);
+ const matchRooms={...(privateMatchSettings.matchRooms||{})};
+ matchRooms[id]={roomId,roomPassword};
+ const synced=await syncLegacyFromMatches(matches,matchRooms);
+ const curM=getMatchSettings();
+ const nextMatchSettings={announcement:curM.announcement||'',roomUnlocks:synced.unlocks,supportPhone:curM.supportPhone||''};
+ try{
+  await saveSharedSettings({matches,schedules:synced.schedules,matchSettings:nextMatchSettings});
+  await PRIVATE_REF.set({rooms:synced.rooms,matchRooms,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
+  privateMatchSettings={rooms:synced.rooms,matchRooms};
+  await syncApprovedRoomAccess();
+  closeMatchForm();
+  renderMatchListAdmin();
+  renderHomeUpdates();
+  renderRegistrationSchedule();
+  $('matchMsg').innerHTML='<div class="msg">'+mode+(title?' ('+esc(title)+')':'')+' match saved!</div>';
+ }catch(e){alert(e.message||'Could not save match. Check Firestore Rules.')}
+}
+async function deleteMatchItem(id){
+ if(!confirm('Delete this scheduled match?'))return;
+ const matches=getMatchesList().filter(x=>x.id!==id);
+ const matchRooms={...(privateMatchSettings.matchRooms||{})};
+ delete matchRooms[id];
+ const synced=await syncLegacyFromMatches(matches,matchRooms);
+ const curM=getMatchSettings();
+ const nextMatchSettings={announcement:curM.announcement||'',roomUnlocks:synced.unlocks,supportPhone:curM.supportPhone||''};
+ try{
+  await saveSharedSettings({matches,schedules:synced.schedules,matchSettings:nextMatchSettings});
+  await PRIVATE_REF.set({rooms:synced.rooms,matchRooms,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
+  privateMatchSettings={rooms:synced.rooms,matchRooms};
+  await syncApprovedRoomAccess();
+  if(editingMatchId===id)closeMatchForm();
+  renderMatchListAdmin();
+  renderHomeUpdates();
+  renderRegistrationSchedule();
+  $('matchMsg').innerHTML='<div class="msg">Match deleted.</div>';
+ }catch(e){alert(e.message||'Could not delete match.')}
+}
+function renderModeSchedules(){
+ const list=getMatchesList();
+ if(list.length){
+  $('matchSchedule').innerHTML=list.map((item,idx)=>{let {m,label}=itemScheduleState(item);return `<div class="adminrow"><h3>${esc(m.mode)}${m.title?' — '+esc(m.title):' — Match '+(idx+1)} <span class="tag">${label}</span></h3><div class="note">Match: ${esc(fmtDate(m.matchAt))}<br>Registration: ${esc(fmtDate(m.openAt))} – ${esc(fmtDate(m.closeAt))}</div></div>`}).join('');
+  return;
+ }
+ let html=MODES.map(mode=>{let {m,label}=scheduleState(mode);return `<div class="adminrow"><h3>${mode} <span class="tag">${label}</span></h3><div class="note">Match: ${esc(fmtDate(m.matchAt))}<br>Registration: ${esc(fmtDate(m.openAt))} – ${esc(fmtDate(m.closeAt))}</div></div>`}).join('');$('matchSchedule').innerHTML=html
+}
 $('regForm').onsubmit=async e=>{e.preventDefault();let f=e.target,d=Object.fromEntries(new FormData(f));if(!f.reportValidity())return;if(!d.mode){$('regMsg').innerHTML='<div class="warning">Please select a tournament mode before submitting registration.</div>';return}if(d.passkey.trim().length<6){$('regMsg').innerHTML='<div class="warning">Passkey must be at least 6 characters.</div>';return}if(d.passkey!==d.confirmPasskey){$('regMsg').innerHTML='<div class="warning">Passkey and Confirm Passkey do not match.</div>';return}let sched=scheduleState(d.mode);if(!sched.active){$('regMsg').innerHTML='<div class="warning">Registration for '+d.mode+' is not open right now. Please check the schedule.</div>';return}const btn=f.querySelector('button[type=submit]');btn.disabled=true;btn.textContent='SUBMITTING…';try{const team=d.team.trim(),utr=d.utr.trim(),lookupId=await makeLookupId(team,utr),passkeyKey=await makePasskeyKey(d.passkey);const existing=await db.collection('publicStatus').doc(lookupId).get();if(existing.exists)throw new Error('This team and UTR are already registered. Please check your status instead.');const passkeyExists=await db.collection('publicStatus').doc(passkeyKey).get();if(passkeyExists.exists)throw new Error('This Passkey is already in use. Please create a different Passkey.');const fee=getConfig()[d.mode].fee;const regRef=db.collection('registrations').doc();const batch=db.batch();const createdAt=firebase.firestore.FieldValue.serverTimestamp();batch.set(regRef,{mode:d.mode,fee,team,phone:d.phone,utr,lookupId,passkeyKey,status:'PENDING',createdAt});batch.set(db.collection('publicStatus').doc(lookupId),{lookupId,passkeyKey,mode:d.mode,status:'PENDING',slot:null,createdAt});batch.set(db.collection('publicStatus').doc(passkeyKey),{lookupId,passkeyKey,mode:d.mode,status:'PENDING',slot:null,createdAt});await batch.commit();f.reset();updateTeamLabel();$('regMsg').innerHTML='<div class="msg">Registration submitted successfully! Payment verification is pending. Remember your Passkey to check your status. Your slot and match details will be available after admin approval.</div>';}catch(err){console.error(err);$('regMsg').innerHTML='<div class="warning">'+esc(err.message||'Could not submit registration. Please try again.')+'</div>'}finally{btn.disabled=false;btn.textContent='SUBMIT REGISTRATION'}};
 async function checkStatus(){const passkey=$('statusPasskey').value.trim();if(passkey.length<6){$('statusMsg').innerHTML='<div class="warning">Enter the Passkey you created during registration.</div>';return}const box=$('statusMsg');box.textContent='Checking registration…';try{const passkeyKey=await makePasskeyKey(passkey),snap=await db.collection('publicStatus').doc(passkeyKey).get();if(!snap.exists){box.innerHTML='<div class="warning">No registration found for this Passkey. Please check it and try again.</div>';return}const d=snap.data(),actualMode=d.mode||'SQUAD',accessId=d.lookupId||d.accessId||'';const st=d.status||'PENDING';let details='<br><b>Mode:</b> '+esc(actualMode);if(st==='APPROVED'&&d.slot)details+='<br><b>Confirmed Slot:</b> #'+String(d.slot).padStart(2,'0');if(st==='REJECTED'&&d.rejectReason)details+='<br><b>Reason:</b> '+esc(d.rejectReason);let schedule=getSchedules()[actualMode]||{};if(schedule.matchAt)details+='<br><b>Match time:</b> '+esc(fmtDate(schedule.matchAt));let extras='';if(st==='APPROVED'&&accessId){const roomSnap=await db.collection('roomAccess').doc(accessId).get();if(roomSnap.exists){const room=roomSnap.data(),unlock=getRoomUnlocks()[actualMode]||'',unlockAt=unlock?new Date(unlock).getTime():Infinity;if(Date.now()>=unlockAt&&room.roomId&&room.roomPassword)extras+='<div class="room-card"><b>🔐 '+esc(actualMode)+' MATCH ROOM DETAILS</b><div class="room-grid"><div><div class="room-label">Room ID</div><div class="room-value">'+esc(room.roomId)+'</div></div><div><div class="room-label">Password</div><div class="room-value">'+esc(room.roomPassword)+'</div></div></div></div>';else extras+='<p class="note">'+esc(actualMode)+' Room ID and Password will be available on '+(unlock?esc(fmtDate(unlock)):'the announced release time')+'.</p>'}}let label=st==='APPROVED'?'PAYMENT APPROVED':st==='REJECTED'?'REGISTRATION REJECTED':st==='CANCELLED'?'REGISTRATION CANCELLED':'PAYMENT VERIFICATION PENDING';box.innerHTML='<div class="msg"><b>'+label+'</b>'+details+'</div>'+extras}catch(err){console.error(err);box.innerHTML='<div class="warning">Could not check status. Please try again later.</div>'}}
 
@@ -302,27 +453,14 @@ async function approve(id){let x=load().find(r=>r.id===id);if(!x||x.status!=='PE
 async function reject(id){let reason=prompt('Enter rejection reason (example: UTR not found / incorrect amount):');if(reason===null)return;let x=load().find(r=>r.id===id);if(!x)return;x.rejectReason=reason.trim()||'Payment could not be verified.';try{await db.collection('registrations').doc(id).update({status:'REJECTED',rejectReason:x.rejectReason,reviewedAt:firebase.firestore.FieldValue.serverTimestamp()});await updatePublicStatus(x,'REJECTED',null)}catch(e){console.error(e);alert(e.message||'Could not reject registration.')}}
 async function removeApproval(id){let x=load().find(r=>r.id===id);if(!x||x.status!=='APPROVED')return;if(!confirm('Remove approval for '+x.team+'? Their slot will become available and their status will return to PENDING.'))return;try{await db.collection('registrations').doc(id).update({status:'PENDING',slot:firebase.firestore.FieldValue.delete(),rejectReason:firebase.firestore.FieldValue.delete(),reviewedAt:firebase.firestore.FieldValue.serverTimestamp()});await updateTakenSlot(modeOf(x),Number(x.slot),false);await updatePublicStatus(x,'PENDING',null)}catch(e){console.error(e);alert(e.message||'Could not remove approval.')}}
 async function deleteRegistration(id){let x=load().find(r=>r.id===id);if(!x)return;if(!confirm('Permanently delete registration for '+x.team+'? This cannot be undone.'))return;try{await db.collection('registrations').doc(id).delete();if(x.status==='APPROVED'&&x.slot)await updateTakenSlot(modeOf(x),Number(x.slot),false);if(x.lookupId)await db.collection('publicStatus').doc(x.lookupId).delete();else if(x.team&&x.utr)await db.collection('publicStatus').doc(await makeLookupId(x.team,x.utr)).delete();if(x.passkeyKey)await db.collection('publicStatus').doc(x.passkeyKey).delete()}catch(e){console.error(e);alert(e.message||'Could not delete registration.')}}
-function selectRoomMode(mode){
- selectedRoomMode=mode;
- $('roomModeTitle').textContent=mode+' ROOM SETTINGS';
- $('roomId').placeholder='Enter '+mode+' room ID';$('roomPassword').placeholder='Enter '+mode+' room password';
- const room=privateMatchSettings.rooms?.[mode]||{};$('roomId').value=room.roomId||'';$('roomPassword').value=room.roomPassword||'';
- $('roomUnlock').value=getRoomUnlocks()[mode]||'';
-}
 function loadMatchSettings(){
- let m=getMatchSettings();$('announcementInput').value=m.announcement||'';selectedRoomMode=selectedScheduleMode;renderScheduleEditor();$('supportPhone').value=m.supportPhone||'';selectRoomMode(selectedScheduleMode);
+ let m=getMatchSettings();$('announcementInput').value=m.announcement||'';$('supportPhone').value=m.supportPhone||'';renderMatchListAdmin();
 }
-async function saveMatchSettings(){
- const roomId=$('roomId').value.trim(),roomPassword=$('roomPassword').value.trim(),releaseAt=$('roomUnlock').value;
- if((roomId||roomPassword)&&(!roomId||!roomPassword)){alert('Please enter both Room ID and Room Password.');return}
- if((roomId||roomPassword)&&!releaseAt){alert('Please set the ID-PASSWORD RELEASE DATE & TIME before saving room details.');$('roomUnlock').focus();return}
- if(!await saveSchedules())return;
+async function saveGeneralMatchSettings(){
  let phone=$('supportPhone').value.trim();if(phone&&!/^[0-9]{10}$/.test(phone)){alert('Enter a valid 10-digit support WhatsApp number.');return}
- const rooms={...(privateMatchSettings.rooms||{})};rooms[selectedRoomMode]={roomId,roomPassword};
- const unlocks={...getRoomUnlocks(),[selectedRoomMode]:releaseAt};
- let m={announcement:$('announcementInput').value.trim(),roomUnlocks:unlocks,supportPhone:phone};
- try{await saveSharedSettings({matchSettings:m});await PRIVATE_REF.set({rooms,updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});privateMatchSettings={rooms};await syncApprovedRoomAccess();$('matchMsg').innerHTML='<div class="msg">'+selectedRoomMode+' room settings saved. ID & Password will be visible to approved players at '+(releaseAt?esc(fmtDate(releaseAt)):'the scheduled release time')+'. Other modes remain unchanged.</div>';renderHomeUpdates()}
- catch(e){alert(e.message||'Could not save match settings. Check Firestore Rules.')}
+ let m={...getMatchSettings(),announcement:$('announcementInput').value.trim(),supportPhone:phone};
+ try{await saveSharedSettings({matchSettings:m});$('matchMsg').innerHTML='<div class="msg">Announcement &amp; Support settings saved.</div>';renderHomeUpdates()}
+ catch(e){alert(e.message||'Could not save settings. Check Firestore Rules.')}
 }
 function renderHomeUpdates(){
  let m=getMatchSettings();
@@ -333,7 +471,11 @@ function renderHomeUpdates(){
  $('supportLink').onclick=e=>{if(!m.supportPhone){e.preventDefault();alert('Support WhatsApp number has not been added yet.')}};updateCountdown();
 }
 function updateCountdown(){
- let el=$('countdown'), upcoming=MODES.map(mode=>({mode,at:getSchedules()[mode]?.matchAt})).filter(x=>x.at&&new Date(x.at).getTime()>Date.now()).sort((a,b)=>new Date(a.at)-new Date(b.at))[0];
+ let el=$('countdown');
+ const list=getMatchesList();
+ let upcoming=list.length
+  ? list.map(item=>({mode:item.mode+(item.title?' ('+item.title+')':''),at:item.matchAt})).filter(x=>x.at&&new Date(x.at).getTime()>Date.now()).sort((a,b)=>new Date(a.at)-new Date(b.at))[0]
+  : MODES.map(mode=>({mode,at:getSchedules()[mode]?.matchAt})).filter(x=>x.at&&new Date(x.at).getTime()>Date.now()).sort((a,b)=>new Date(a.at)-new Date(b.at))[0];
  if(!upcoming){el.textContent='Schedule not announced';return}
  let diff=new Date(upcoming.at).getTime()-Date.now();
  if(diff<=0){el.textContent='MATCH TIME REACHED';return}
