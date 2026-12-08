@@ -284,14 +284,16 @@ td:first-child{color:#e2b66d}
 </div>
 <div id="adminTab-match" class="hidden">
 <div class="card section"><h2>Match controls & player updates</h2>
-<label>ANNOUNCEMENT FOR PLAYERS</label><textarea id="announcementInput" rows="3" style="width:100%;padding:12px;background:#090e17;border:1px solid #344257;border-radius:9px;color:white" placeholder="Example: Report 15 minutes before match start."></textarea>
+<label>ANNOUNCEMENT FOR PLAYERS</label><textarea id="announcementInput" rows="3" style="width:100%;padding:12px;background:#090e17;border:1px solid #344257;border-radius:9px;color:white" placeholder="Example: Quick Match will be conducted as scheduled. Prize pool will be distributed among Top 3."></textarea>
+<button type="button" class="gold" onclick="publishAnnouncement()">📢 PUBLISH ANNOUNCEMENT</button>
+<p class="note">Announcement can be published anytime. Room ID and Password are NOT required.</p>
 <h3 style="margin:16px 0 4px">Select mode</h3><p class="note">Pehle mode select karein. Neeche usi mode ka match schedule aur room access manage hoga.</p>
 <div class="mode-picker" id="scheduleModePicker"><button type="button" class="active" onclick="selectScheduleMode('SOLO')">⚡ SOLO</button><button type="button" onclick="selectScheduleMode('DUO')">👥 DUO</button><button type="button" onclick="selectScheduleMode('SQUAD')">🏆 SQUAD</button></div>
 <h3 style="margin:16px 0 4px">Registration date &amp; timing</h3><div id="scheduleEditor"></div>
 <h3 style="margin:18px 0 5px">Multiple matches &amp; room credentials</h3><p class="note">Har match ka apna date/time, Room ID aur Password hoga. ID-Pass match start hone se exactly 10 minute pehle unlock hoga.</p>
 <div class="mode-panel"><h3 id="roomModeTitle">SOLO MATCH SETTINGS</h3><div id="multiMatchEditor"></div><button type="button" class="secondary" onclick="addMatchRow()">+ ADD ANOTHER MATCH</button></div>
 <label>SUPPORT WHATSAPP NUMBER (10 digits) — COMMON FOR ALL MODES</label><input id="supportPhone" inputmode="numeric" maxlength="10" placeholder="e.g. 9876543210">
-<button class="gold" onclick="saveMatchSettings()">SAVE SELECTED MODE SETTINGS</button><div id="matchMsg"></div>
+<button class="gold" onclick="saveSchedules()">SAVE SELECTED MODE SCHEDULE &amp; ROOM SETTINGS</button><button type="button" class="secondary" onclick="saveMatchSettings()">SAVE SUPPORT WHATSAPP NUMBER</button><div id="matchMsg"></div>
 <p class="note">Each mode has its own Room ID, Password and unlock time. Approved players will only receive the room details for their registered mode. Registration schedule is controlled separately for each mode.</p>
 </div>
 </div>
@@ -504,12 +506,24 @@ async function removeApproval(id){let x=load().find(r=>r.id===id);if(!x||x.statu
 async function deleteRegistration(id){let x=load().find(r=>r.id===id);if(!x)return;if(!confirm('Permanently delete registration for '+x.team+'? This cannot be undone.'))return;try{await db.collection('registrations').doc(id).delete();if(x.status==='APPROVED'&&x.slot)await updateTakenSlot(modeOf(x),Number(x.slot),false);if(x.lookupId)await db.collection('publicStatus').doc(x.lookupId).delete();else if(x.team&&x.utr)await db.collection('publicStatus').doc(await makeLookupId(x.team,x.utr)).delete();if(x.passkeyKey)await db.collection('publicStatus').doc(x.passkeyKey).delete()}catch(e){console.error(e);alert(e.message||'Could not delete registration.')}}
 function selectRoomMode(mode){selectedRoomMode=mode;$('roomModeTitle').textContent=mode+' MATCH SETTINGS';renderMultiMatchEditor()}
 function loadMatchSettings(){let m=getMatchSettings();$('announcementInput').value=m.announcement||'';selectedRoomMode=selectedScheduleMode;renderScheduleEditor();$('supportPhone').value=m.supportPhone||'';selectRoomMode(selectedScheduleMode)}
+async function publishAnnouncement(){
+ const announcement=$('announcementInput').value.trim();
+ if(!announcement){alert('Please write an announcement first.');return}
+ try{
+  const current=getMatchSettings();
+  await saveSharedSettings({matchSettings:{...current,announcement}});
+  $('matchMsg').innerHTML='<div class="msg">Announcement published successfully. Room ID and Password were not required.</div>';
+  renderHomeUpdates();
+ }catch(e){console.error(e);alert(e.message||'Could not publish announcement. Check Firestore Rules.')}
+}
 async function saveMatchSettings(){
  const phone=$('supportPhone').value.trim();if(phone&&!/^[0-9]{10}$/.test(phone)){alert('Enter a valid 10-digit support WhatsApp number.');return}
- if(!await saveSchedules())return;
- let m={announcement:$('announcementInput').value.trim(),supportPhone:phone};
- try{await saveSharedSettings({matchSettings:m});$('matchMsg').innerHTML='<div class="msg">'+selectedRoomMode+' multi-match settings saved successfully. Room credentials release 10 minutes before each match.</div>';renderHomeUpdates()}
- catch(e){alert(e.message||'Could not save match settings. Check Firestore Rules.')}
+ try{
+  const current=getMatchSettings();
+  await saveSharedSettings({matchSettings:{...current,supportPhone:phone}});
+  $('matchMsg').innerHTML='<div class="msg">Support WhatsApp number saved successfully.</div>';
+  renderHomeUpdates();
+ }catch(e){alert(e.message||'Could not save support number. Check Firestore Rules.')}
 }
 function renderHomeUpdates(){
  let m=getMatchSettings();
