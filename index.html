@@ -284,17 +284,15 @@ td:first-child{color:#e2b66d}
 </div>
 <div id="adminTab-match" class="hidden">
 <div class="card section"><h2>Match controls & player updates</h2>
-<label>ANNOUNCEMENT FOR PLAYERS</label><textarea id="announcementInput" rows="3" style="width:100%;padding:12px;background:#090e17;border:1px solid #344257;border-radius:9px;color:white" placeholder="Example: Quick Match will be conducted as scheduled. Prize pool will be distributed among Top 3."></textarea>
-<button type="button" class="gold" onclick="publishAnnouncement()">📢 PUBLISH ANNOUNCEMENT</button>
-<p class="note">Announcement can be published anytime. Room ID and Password are NOT required.</p>
+<label>ANNOUNCEMENT FOR PLAYERS</label><textarea id="announcementInput" rows="3" style="width:100%;padding:12px;background:#090e17;border:1px solid #344257;border-radius:9px;color:white" placeholder="Example: Report 15 minutes before match start."></textarea>
 <h3 style="margin:16px 0 4px">Select mode</h3><p class="note">Pehle mode select karein. Neeche usi mode ka match schedule aur room access manage hoga.</p>
 <div class="mode-picker" id="scheduleModePicker"><button type="button" class="active" onclick="selectScheduleMode('SOLO')">⚡ SOLO</button><button type="button" onclick="selectScheduleMode('DUO')">👥 DUO</button><button type="button" onclick="selectScheduleMode('SQUAD')">🏆 SQUAD</button></div>
 <h3 style="margin:16px 0 4px">Registration date &amp; timing</h3><div id="scheduleEditor"></div>
 <h3 style="margin:18px 0 5px">Multiple matches &amp; room credentials</h3><p class="note">Har match ka apna date/time, Room ID aur Password hoga. ID-Pass match start hone se exactly 10 minute pehle unlock hoga.</p>
 <div class="mode-panel"><h3 id="roomModeTitle">SOLO MATCH SETTINGS</h3><div id="multiMatchEditor"></div><button type="button" class="secondary" onclick="addMatchRow()">+ ADD ANOTHER MATCH</button></div>
 <label>SUPPORT WHATSAPP NUMBER (10 digits) — COMMON FOR ALL MODES</label><input id="supportPhone" inputmode="numeric" maxlength="10" placeholder="e.g. 9876543210">
-<button class="gold" onclick="saveSchedules()">SAVE SELECTED MODE SCHEDULE &amp; ROOM SETTINGS</button><button type="button" class="secondary" onclick="saveMatchSettings()">SAVE SUPPORT WHATSAPP NUMBER</button><div id="matchMsg"></div>
-<p class="note">Each mode has its own Room ID, Password and unlock time. Approved players will only receive the room details for their registered mode. Registration schedule is controlled separately for each mode.</p>
+<button class="gold" onclick="saveMatchSettings()">SAVE SELECTED MODE SETTINGS</button><div id="matchMsg"></div>
+<p class="note">Har match ka release date/time alag set kar sakte ho. Release time blank ho to automatic 10 minutes before match. Room ID aur Password optional hain—baaki changes unke bina bhi save honge. Approved players ko sirf apne registered mode ke room details milenge.</p>
 </div>
 </div>
 <div id="adminTab-registrations" class="hidden"><div class="card section"><h2>Registration requests</h2><div id="requests"></div></div></div>
@@ -357,7 +355,7 @@ function getRoomUnlocks(){const m=getMatchSettings();if(m.roomUnlocks)return m.r
 async function writeRoomAccess(x){
  if(!x||x.status!=='APPROVED'||!x.team||!x.utr)return;
  const mode=modeOf(x),lookupId=x.lookupId||await makeLookupId(x.team,x.utr);
- let matches=(privateMatchSettings.matchesByMode?.[mode]||[]).filter(m=>m.matchAt&&m.roomId&&m.roomPassword).map((m,i)=>({id:m.id||('match-'+(i+1)),matchNumber:i+1,matchAt:m.matchAt,unlockAt:new Date(new Date(m.matchAt).getTime()-10*60000).toISOString(),roomId:m.roomId,roomPassword:m.roomPassword}));
+ let matches=(privateMatchSettings.matchesByMode?.[mode]||[]).filter(m=>m.matchAt&&m.roomId&&m.roomPassword).map((m,i)=>({id:m.id||('match-'+(i+1)),matchNumber:i+1,matchAt:m.matchAt,unlockAt:m.releaseAt?new Date(m.releaseAt).toISOString():new Date(new Date(m.matchAt).getTime()-10*60000).toISOString(),roomId:m.roomId,roomPassword:m.roomPassword}));
  // Backward compatibility: retain an older single-room setup if no multi-match rows exist.
  const legacy=privateMatchSettings.rooms?.[mode]||{},legacyUnlock=getRoomUnlocks()[mode]||'';
  if(!matches.length&&legacy.roomId&&legacy.roomPassword)matches=[{id:'match-1',matchNumber:1,matchAt:getSchedules()[mode]?.matchAt||'',unlockAt:legacyUnlock,roomId:legacy.roomId,roomPassword:legacy.roomPassword}];
@@ -404,16 +402,17 @@ function renderMultiMatchEditor(){
  // Bring an existing single-match setup into the new editor without deleting its saved credentials.
  if(!rows.length){const legacy=privateMatchSettings.rooms?.[mode]||{},oldSchedule=getSchedules()[mode]||{};if(legacy.roomId&&legacy.roomPassword&&oldSchedule.matchAt)rows=[{id:'match-1',matchAt:oldSchedule.matchAt,roomId:legacy.roomId,roomPassword:legacy.roomPassword}]}
  $('roomModeTitle').textContent=mode+' MATCH SETTINGS';
- $('multiMatchEditor').innerHTML=rows.length?rows.map((m,i)=>`<div class="adminrow match-edit-row" data-match-index="${i}"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3>MATCH ${i+1}</h3><button type="button" class="danger" onclick="removeMatchRow(${i})">REMOVE</button></div><label>MATCH DATE & TIME</label><input class="mm-time" type="datetime-local" min="${localDateStamp()}T00:00" value="${esc(m.matchAt||'')}" required><label>ROOM ID</label><input class="mm-room" value="${esc(m.roomId||'')}" placeholder="Enter Match ${i+1} Room ID"><label>ROOM PASSWORD</label><input class="mm-pass" value="${esc(m.roomPassword||'')}" placeholder="Enter Match ${i+1} Password"><p class="note">ID-Pass release: 10 minutes before this match starts.</p></div>`).join(''):'<p class="note">No matches added yet. Tap ADD ANOTHER MATCH to create Match 1.</p>';
+ $('multiMatchEditor').innerHTML=rows.length?rows.map((m,i)=>`<div class="adminrow match-edit-row" data-match-index="${i}"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3>MATCH ${i+1}</h3><button type="button" class="danger" onclick="removeMatchRow(${i})">REMOVE</button></div><label>MATCH DATE & TIME</label><input class="mm-time" type="datetime-local" min="${localDateStamp()}T00:00" value="${esc(m.matchAt||'')}"><label>ROOM ID (OPTIONAL)</label><input class="mm-room" value="${esc(m.roomId||'')}" placeholder="Add now or later"><label>ROOM PASSWORD (OPTIONAL)</label><input class="mm-pass" value="${esc(m.roomPassword||'')}" placeholder="Add now or later"><label>ID-PASS RELEASE DATE & TIME (OPTIONAL)</label><input class="mm-release" type="datetime-local" value="${esc(m.releaseAt||'')}"><p class="note">Release time blank chhodo to ID-Pass match start hone se 10 minutes pehle unlock hoga. Custom time set karoge to usi time unlock hoga. Room ID/Password baad mein bhi add kar sakte ho.</p></div>`).join(''):'<p class="note">No matches added yet. Tap ADD ANOTHER MATCH to create Match 1.</p>';
 }
-function collectMatchRows(){return [...document.querySelectorAll('#multiMatchEditor .match-edit-row')].map((el,i)=>({id:el.dataset.matchId||('match-'+(i+1)),matchAt:el.querySelector('.mm-time').value,roomId:el.querySelector('.mm-room').value.trim(),roomPassword:el.querySelector('.mm-pass').value.trim()}))}
+function collectMatchRows(){return [...document.querySelectorAll('#multiMatchEditor .match-edit-row')].map((el,i)=>({id:el.dataset.matchId||('match-'+(i+1)),matchAt:el.querySelector('.mm-time').value,roomId:el.querySelector('.mm-room').value.trim(),roomPassword:el.querySelector('.mm-pass').value.trim(),releaseAt:el.querySelector('.mm-release')?.value||''}))}
 function addMatchRow(){let mode=selectedScheduleMode,rows=collectMatchRows();rows.push({id:'match-'+(Date.now()),matchAt:localDateTimeDefault('22:00'),roomId:'',roomPassword:''});privateMatchSettings.matchesByMode={...(privateMatchSettings.matchesByMode||{}),[mode]:rows};renderMultiMatchEditor()}
 function removeMatchRow(index){let rows=collectMatchRows();rows.splice(index,1);privateMatchSettings.matchesByMode={...(privateMatchSettings.matchesByMode||{}),[selectedScheduleMode]:rows};renderMultiMatchEditor()}
 async function saveSchedules(){
  let mode=selectedScheduleMode,openAt=$('schedule_openAt').value,closeAt=$('schedule_closeAt').value,status=$('schedule_status').value,matches=collectMatchRows();
  if(openAt&&closeAt&&new Date(closeAt)<=new Date(openAt)){alert(mode+': closing time must be after opening time.');return false}
- if(matches.some(m=>!m.matchAt)){alert('Please set date and time for every '+mode+' match.');return false}
- if(matches.some(m=>!m.roomId||!m.roomPassword)){alert('Please enter both Room ID and Password for every match.');return false}
+ if(matches.some(m=>!m.matchAt)){alert('Please set Match Date & Time for every '+mode+' match.');return false}
+ if(matches.some(m=>(m.roomId&&!m.roomPassword)||(!m.roomId&&m.roomPassword))){alert('Room ID aur Password dono ek saath bharein, ya dono blank chhodein.');return false}
+ if(matches.some(m=>m.releaseAt&&new Date(m.releaseAt)>=new Date(m.matchAt))){alert('ID-Pass release time must be before the match start time.');return false}
  if(matches.some(m=>openAt&&new Date(m.matchAt)<=new Date(openAt))){alert('Every match must start after registration opens.');return false}
  if(matches.some(m=>closeAt&&new Date(m.matchAt)<new Date(closeAt))){alert('Every match should start after registration closes.');return false}
  const publicMatches=matches.map((m,i)=>({id:m.id||('match-'+(i+1)),matchAt:m.matchAt,matchNumber:i+1}));
@@ -506,24 +505,12 @@ async function removeApproval(id){let x=load().find(r=>r.id===id);if(!x||x.statu
 async function deleteRegistration(id){let x=load().find(r=>r.id===id);if(!x)return;if(!confirm('Permanently delete registration for '+x.team+'? This cannot be undone.'))return;try{await db.collection('registrations').doc(id).delete();if(x.status==='APPROVED'&&x.slot)await updateTakenSlot(modeOf(x),Number(x.slot),false);if(x.lookupId)await db.collection('publicStatus').doc(x.lookupId).delete();else if(x.team&&x.utr)await db.collection('publicStatus').doc(await makeLookupId(x.team,x.utr)).delete();if(x.passkeyKey)await db.collection('publicStatus').doc(x.passkeyKey).delete()}catch(e){console.error(e);alert(e.message||'Could not delete registration.')}}
 function selectRoomMode(mode){selectedRoomMode=mode;$('roomModeTitle').textContent=mode+' MATCH SETTINGS';renderMultiMatchEditor()}
 function loadMatchSettings(){let m=getMatchSettings();$('announcementInput').value=m.announcement||'';selectedRoomMode=selectedScheduleMode;renderScheduleEditor();$('supportPhone').value=m.supportPhone||'';selectRoomMode(selectedScheduleMode)}
-async function publishAnnouncement(){
- const announcement=$('announcementInput').value.trim();
- if(!announcement){alert('Please write an announcement first.');return}
- try{
-  const current=getMatchSettings();
-  await saveSharedSettings({matchSettings:{...current,announcement}});
-  $('matchMsg').innerHTML='<div class="msg">Announcement published successfully. Room ID and Password were not required.</div>';
-  renderHomeUpdates();
- }catch(e){console.error(e);alert(e.message||'Could not publish announcement. Check Firestore Rules.')}
-}
 async function saveMatchSettings(){
  const phone=$('supportPhone').value.trim();if(phone&&!/^[0-9]{10}$/.test(phone)){alert('Enter a valid 10-digit support WhatsApp number.');return}
- try{
-  const current=getMatchSettings();
-  await saveSharedSettings({matchSettings:{...current,supportPhone:phone}});
-  $('matchMsg').innerHTML='<div class="msg">Support WhatsApp number saved successfully.</div>';
-  renderHomeUpdates();
- }catch(e){alert(e.message||'Could not save support number. Check Firestore Rules.')}
+ if(!await saveSchedules())return;
+ let m={announcement:$('announcementInput').value.trim(),supportPhone:phone};
+ try{await saveSharedSettings({matchSettings:m});$('matchMsg').innerHTML='<div class="msg">'+selectedRoomMode+' multi-match settings saved successfully. Room credentials release 10 minutes before each match.</div>';renderHomeUpdates()}
+ catch(e){alert(e.message||'Could not save match settings. Check Firestore Rules.')}
 }
 function renderHomeUpdates(){
  let m=getMatchSettings();
